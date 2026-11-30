@@ -416,3 +416,30 @@ test('arriendo y diezmo se pagan solos el día del pago', () => {
   assert.equal(s.movimientos.filter((m) => m.pagoAlAbrir).length, 0);
   const r = C.resumen(s, '2026-11-30'); assert.equal(r.libre + r.conDueno, r.enCuentas);
 });
+
+test('configuración inicial con las cuentas que cada persona elige', () => {
+  const s = C.estadoInicial();
+  const base = { ingreso: 1000000, tasa: 4000, presupuestos: {}, inicio: '2026-11-15' };
+  assert.throws(() => C.configurar(s, { ...base, cuentas: [] }, HOY));
+  assert.throws(() => C.configurar(s, { ...base, cuentas: [{ nombre: 'Daviplata', saldo: 1 }, { nombre: 'daviplata', saldo: 2 }] }, HOY));
+  assert.throws(() => C.configurar(s, { ...base, cuentas: [{ nombre: 'Daviplata', saldo: -1 }] }, HOY));
+  const banco = s.cuentas.find((c) => c.nombre === 'Bancolombia').id;
+  C.configurar(s, { ...base, cuentas: [{ nombre: 'Davivienda', saldo: 300000 }, { nombre: 'Daviplata', saldo: 45000 }, { nombre: 'Bancolombia', saldo: 5000 }, { nombre: '  ', saldo: 9 }] }, HOY);
+  assert.deepEqual(s.cuentas.map((c) => c.nombre), ['Davivienda', 'Daviplata', 'Bancolombia']);
+  assert.equal(s.cuentas[2].id, banco); // la que ya existía conserva su identificador
+  assert.equal(C.enCuentas(s), 350000);
+  assert.throws(() => C.configurar(s, { ...base, cuentas: [{ nombre: 'Otra', saldo: 1 }] }, HOY)); // no se reconfigura encima
+  const r = C.resumen(s, HOY); assert.equal(r.libre + r.conDueno, r.enCuentas);
+});
+
+test('quitar y recuperar una categoría sin gastos devuelve su presupuesto', () => {
+  const { s, banco, alm } = base();
+  C.agregarMovimiento(s, { tipo: 'gasto', valor: 15000, fecha: '2026-11-16', cuentaId: banco.id, categoriaId: alm.id });
+  C.abrirPeriodo(s, '2026-11-30'); // en la quincena nueva Almuerzos todavía no tiene gastos
+  const antes = C.resumen(s, '2026-11-30').libre;
+  C.quitarCategoria(s, alm.id);
+  assert.equal(C.resumen(s, '2026-11-30').libre, antes + 225000);
+  C.recuperarCategoria(s, alm.id);
+  assert.equal(C.resumen(s, '2026-11-30').libre, antes);
+  assert.equal(C.categoria(s, alm.id).presupuestoQuitado, undefined);
+});

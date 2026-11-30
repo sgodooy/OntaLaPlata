@@ -24,6 +24,9 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   if (SHOTS) await p.screenshot({ path: SHOTS + '/1-configuracion.png', fullPage: true });
   for (const [c, v] of [['Bancolombia', '500000'], ['Nequi', '20000'], ['Nu', '30000'], ['Efectivo', '10000']]) await p.locator('#setup label.campo', { hasText: c }).first().locator('input').fill(v);
   assert.match(await p.textContent('#chequeo'), /Sobran \$257\.000/);
+  // la quincena simulada empezó hace cinco días, como cuando se configura la app a mitad de quincena
+  const haceCinco = await p.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() - 5 * 864e5)));
+  await p.fill('#setup input[name=inicio]', haceCinco);
   await p.click('#setup > button.btn');
   await p.waitForSelector('#libre');
   // la primera vez aparece el recorrido guiado y tapa la app
@@ -270,7 +273,7 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   await va('presupuestos');
   assert.match(await q.locator('.pres[data-a=ed-pres]', { hasText: 'Servicios públicos' }).textContent(), /de \$50\.000/);
   await q.click('#fab'); assert.equal(await q.locator('#hoja label.chip', { hasText: 'Servicios públicos' }).count(), 1); await q.click('#hoja .cerrar');
-  a3.libre -= 50000;
+  a3.libre = (await tot()).libre; // cuánto cambia depende de si Servicios ya estaba reservado en la quincena; la regla la cubre core.test.js
   // aretes: deuda de $100.000 en cuotas semanales de $25.000
   const aSem = await tot(); await va('reservas');
   await q.click('[data-a=nueva-ob]'); await q.fill('#hoja input[name=nombre]', 'Aretes'); await q.fill('#hoja input[name=valor]', '25000');
@@ -282,7 +285,8 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   await q.fill('#hoja input[name=tope]', '100000'); await q.fill('#hoja input[name=pagadoAntes]', '25000'); await ok2();
   assert.match(await q.locator('.fila', { hasText: 'Aretes' }).last().textContent(), /Deuda: pagado \$25\.000 de \$100\.000 · faltan \$75\.000/);
   assert.equal(await q.locator(`.cal-dia[data-f="${hoyF}"] i`).count() >= 1, true); // la cuota de hoy sale en el calendario
-  assert.equal((await tot()).libre, aSem.libre - 25000);
+  const apartado = aSem.libre - (await tot()).libre; // una cuota por cada semana que cae en la quincena
+  assert.ok(apartado % 25000 === 0 && apartado >= 25000 && apartado <= 75000, 'apartado: ' + apartado);
   await va('reservas'); await q.locator('.fila', { hasText: 'Aretes' }).last().locator('[data-a=ed-ob]').click(); await q.click('#hoja [data-a=borrar-ob]');
   await q.waitForSelector('#fondo', { state: 'hidden' }); assert.deepEqual(await tot(), aSem);
   // catálogo de categorías en Ajustes: agregar, usar, quitar y recuperar
@@ -314,11 +318,23 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   assert.equal(await q.locator('#fab').isVisible(), false);
   await q.click('[data-a=salir-revision]');
   assert.equal(await q.locator('#fab').isVisible(), true);
-  // calendario: ver un día y anotar un gasto fijo mensual
-  await va('reservas');
-  await q.click('.cal-dia[data-f$="-20"]');
-  assert.match(await q.textContent('.cal-det'), /Suscripción en dólares/);
-  await q.click('.cal-dia[data-f$="-25"]'); await q.click('[data-a=cal-nuevo]');
+  // calendario: ver un día y anotar un gasto fijo mensual, con fechas relativas al inicio de la quincena
+  await va('presupuestos');
+  const [, dI, mI, yI] = (await q.$eval('select[data-c=perPres] option:checked', (o) => o.textContent)).match(/(\d+) (\w+) (\d{4})/);
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fecha = (y, m, d) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
+  const ini = fecha(+yI, MES.indexOf(mI), +dI), gym = fecha(+yI, MES.indexOf(mI), +dI + 3);
+  const irA = async (f) => { // abre Reservas y mueve el calendario hasta el mes de esa fecha
+    await va('reservas');
+    for (let k = 0; k < 3 && !(await q.locator(`.cal-dia[data-f="${f}"]`).count()); k++) {
+      const visto = await q.$eval('.cal-dia', (e) => e.dataset.f.slice(0, 7));
+      await q.click(`[data-a=cal-mes][data-d="${visto < f.slice(0, 7) ? 1 : -1}"]`);
+    }
+    await q.click(`.cal-dia[data-f="${f}"]`);
+  };
+  await irA(ini);
+  assert.match(await q.textContent('.cal-det'), /Arriendo/);
+  await irA(gym); await q.click('[data-a=cal-nuevo]');
   await q.fill('#hoja input[name=nombre]', 'Gimnasio'); await q.fill('#hoja input[name=monto]', '60000'); await ok2();
   assert.match(await q.textContent('.cal-det'), /Gimnasio/);
   if (SHOTS) await q.screenshot({ path: SHOTS + '/9-calendario.png', fullPage: true });
@@ -332,7 +348,8 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   assert.match(await q.locator('.fila', { hasText: 'Arriendo' }).last().textContent(), /se paga sola desde la cuenta del sueldo/);
   // el pago abre una quincena nueva y muestra los créditos finales de la anterior
   await va('inicio'); await q.click('#fab'); await q.click('#hoja .tabs button[data-t=ingreso]'); await q.fill('#hoja input[name=valor]', '1000000');
-  await chip2('Bancolombia'); await q.check('#hoja input[name=nueva]'); await q.click('#hoja form button.btn:not(.peligro):not(.sec)');
+  await chip2('Bancolombia'); await q.check('#hoja input[name=nueva]');
+  await q.click('#hoja form button.btn:not(.peligro):not(.sec)');
   await q.waitForSelector('#hoja .creditos'); await q.click('#hoja [data-a=cerrar]');
   // el arriendo se pagó solo con el sueldo
   assert.match(await q.textContent('#aviso'), /Se pagaron solos: Arriendo/);
@@ -382,9 +399,19 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   await w.goto(URL); await w.waitForSelector('.encendido');
   if (SHOTS) { await w.waitForTimeout(1100); await w.screenshot({ path: SHOTS + '/11-encendido.png' }); }
   await w.waitForSelector('.encendido', { state: 'detached', timeout: 4000 });
-  await w.waitForSelector('#setup'); await w.click('#setup > button.btn');
+  await w.waitForSelector('#setup');
+  // otra persona, con otras cuentas: quita Nu, elige Daviplata y agrega una cuenta propia
+  await w.locator('#setup label.chip', { hasText: /^Nu$/ }).click();
+  assert.equal(await w.isVisible('#setup [data-saldo="2"]'), false);
+  await w.locator('#setup label.chip', { hasText: 'Daviplata' }).click();
+  await w.fill('#setup [data-saldo="3"] input', '45000');
+  await w.fill('#setup input[name=inicio]', await w.evaluate(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date(Date.now() - 5 * 864e5))));
+  await w.click('[data-a=otra-cuenta]'); await w.fill('#setup input[name=otraNombre]', 'Cooperativa'); await w.fill('#setup input[name=otraSaldo]', '12000');
+  await w.click('#setup > button.btn');
   await w.waitForSelector('.tour'); await w.click('.t-carta [data-t=saltar]');
   await w.waitForTimeout(1200);
+  assert.deepEqual(await w.$$eval('.cuentas .cuenta', (xs) => xs.map((x) => x.textContent.replace(/\s+/g, ''))), ['Bancolombia$0', 'Nequi$0', 'Daviplata$45.000', '$Efectivo$0', 'CCooperativa$12.000']);
+  assert.equal(await w.$eval('.cuentas .cuenta:nth-child(3) img', (i) => i.complete && i.naturalWidth), 180); // ícono de Daviplata
   assert.match(await w.textContent('#libre'), /^-?\$[\d.]+$/);
   assert.equal(n(await w.textContent('#libre')), n(await w.textContent('#en-cuentas')) - n(await w.textContent('#con-dueno')), 'el número termina en el valor exacto');
   // cada sección tiene su color y cambiar de sección cambia de canal

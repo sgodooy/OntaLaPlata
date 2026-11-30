@@ -3,7 +3,7 @@ import * as DB from './db.js';
 import { iniciarTour, tourActivo } from './tour.js';
 import * as FX from './efectos.js';
 
-const VERSION_APP = 27;
+const VERSION_APP = 28;
 const DIAS_SEM = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']; // sube con cada publicación; se muestra en Ajustes
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -91,9 +91,17 @@ function render() {
   else if (ruta === 'inicio' && !state.config.tourVisto && !ui.revision && !tourActivo()) recorrido();
 }
 
-// Color e ícono de cada cuenta. Para Nu, Bancolombia y Nequi se usa el ícono de su app, solo para identificar
-// la cuenta; la fila toma el color de fondo de ese ícono. La persona puede cambiar ambos.
-const COLORES_CUENTA = [[/^nu\b/i, '#820ad1', 'nu', 'icons/cuentas/nu.png'], [/bancolombia/i, '#212120', 'B', 'icons/cuentas/bancolombia.png'], [/nequi/i, '#ece7f5', 'N', 'icons/cuentas/nequi.png'], [/daviplata|davivienda/i, '#ed1c27', 'D'], [/efectivo/i, '#2f5d50', '$']];
+// Entidades que se ofrecen al empezar. Cada cuenta se reconoce por su nombre y toma el ícono de la app de su entidad,
+// solo para identificarla, y el color de fondo de ese ícono. La persona puede cambiar ambos.
+const ENTIDADES = [
+  ['Bancolombia', /bancolombia/i, '#212120', 'B', 'bancolombia'], ['Nequi', /nequi/i, '#ece7f5', 'N', 'nequi'], ['Nu', /^nu\b/i, '#820ad1', 'nu', 'nu'],
+  ['Daviplata', /daviplata/i, '#fc3450', 'D', 'daviplata'], ['Davivienda', /davivienda/i, '#d8101b', 'D', 'davivienda'],
+  ['Banco de Bogotá', /bogot[aá]/i, '#0062cc', 'B', 'bogota'], ['BBVA', /bbva/i, '#001391', 'B', 'bbva'], ['AV Villas', /av ?villas/i, '#ed1b2f', 'A', 'avvillas'],
+  ['Banco Caja Social', /caja social/i, '#ffffff', 'C', 'cajasocial'], ['DAVIbank', /davibank|colpatria|scotiabank/i, '#e4e4e4', 'D', 'davibank'],
+  ['Lulo Bank', /lulo/i, '#1b2132', 'L', 'lulo'], ['dale!', /^dale\b/i, '#030038', 'd', 'dale'], ['Banco Falabella', /falabella/i, '#fcfcfd', 'F', 'falabella'],
+  ['Efectivo', /efectivo/i, '#2f5d50', '$', null],
+];
+const COLORES_CUENTA = ENTIDADES.map(([, rx, color, sigla, ic]) => [rx, color, sigla, ic && `icons/cuentas/${ic}.png`]);
 function aspectoCuenta(c) {
   const sug = COLORES_CUENTA.find(([rx]) => rx.test(c.nombre));
   const bg = C.COLOR_OK.test(c.color || '') ? c.color : (sug ? sug[1] : '#e4d8bd');
@@ -108,7 +116,7 @@ function filaCuenta(c, saldo) {
 function hojaCuenta(c) {
   const a = c ? aspectoCuenta(c) : { bg: '#2f5d50', icono: null, propio: null };
   abrirHoja(c ? 'Editar cuenta' : 'Nueva cuenta', `<form data-form="cuenta"><input type="hidden" name="id" value="${c?.id || ''}"><input type="hidden" name="icono" value="${a.propio || ''}">
-    ${campo('Nombre', `<input name="nombre" value="${esc(c?.nombre || '')}" maxlength="40" required>`)}${c ? '' : campo('Saldo de hoy', inMonto('saldo'))}
+    ${campo('Nombre', `<input name="nombre" value="${esc(c?.nombre || '')}" maxlength="40" list="entidades" required>`)}<datalist id="entidades">${ENTIDADES.map(([n]) => `<option value="${esc(n)}">`).join('')}</datalist>${c ? '' : campo('Saldo de hoy', inMonto('saldo'))}
     ${campo('Color de la fila', `<input type="color" name="color" value="${a.bg}">`)}
     <fieldset><legend>Logo o imagen (opcional)</legend><div class="c-prev">${a.icono ? `<img src="${a.icono}" alt="Imagen actual">` : '<span class="suave">Sin imagen: se muestra una inicial.</span>'}${a.icono && !a.propio ? ' <span class="suave">&nbsp;Ícono de la app, puesto según el nombre de la cuenta.</span>' : ''}</div>
     <div class="botones"><label class="btn sec">Elegir imagen<input type="file" accept="image/*" data-icono hidden></label><button type="button" class="btn sec" data-a="quitar-icono">Quitar imagen</button></div>
@@ -457,9 +465,12 @@ function vSetup() {
   return `<form data-form="setup" id="setup">
     <div class="tarjeta"><b>¡Quiubo pues!</b> Antes de empezar, cuadremos cuatro cosas. Todo se puede cambiar después.
       <div><button type="button" class="enlace" data-a="revision">Solo quiero revisar una copia de seguridad</button> · <button type="button" class="enlace" data-a="restaurar">Restaurar una copia</button></div></div>
-    <h2><span><span class="paso">1</span>¿Cuánto tiene hoy?</span></h2>
-    <div class="tarjeta"><p class="suave">Mire cada cuenta y escriba lo que tiene hoy.</p>
-      <div class="dos">${state.cuentas.map((c) => campo(c.nombre, inMonto('saldo_' + c.id, c.saldoInicial))).join('')}</div></div>
+    <h2><span><span class="paso">1</span>¿Qué cuentas tiene?</span></h2>
+    <div class="tarjeta"><p class="suave">Toque las que usa y escriba cuánto tiene hoy en cada una.</p>
+      <div class="chips ent-chips">${ENTIDADES.map(([n], i) => `<label class="chip"><input type="checkbox" data-ent="${i}" ${state.cuentas.some((c) => c.nombre === n) ? 'checked' : ''}><span>${esc(n)}</span></label>`).join('')}</div>
+      <div class="dos ent-saldos">${ENTIDADES.map(([n], i) => `<label class="campo" data-saldo="${i}" ${state.cuentas.some((c) => c.nombre === n) ? '' : 'hidden'}>${esc(n)}${inMonto('saldo_ent_' + i, 0)}</label>`).join('')}</div>
+      <div class="otras"></div>
+      <button type="button" class="btn sec mini" data-a="otra-cuenta">+ Otra cuenta</button></div>
     <h2><span><span class="paso">2</span>¿Cuánto le entra por quincena?</span></h2>
     <div class="tarjeta"><div class="dos">${campo('Ingreso quincenal', inMonto('ingreso', state.config.ingresoQuincenal))}${campo('Pesos por dólar', inMonto('tasa', state.config.tasaUSD))}</div>
       ${campo('¿Cuándo le pagaron la última vez?', `<input type="date" name="inicio" value="${ultimoPagoProbable()}" max="${hoy()}" required>`)}
@@ -479,7 +490,9 @@ function vSetup() {
 function leerSetup() {
   const fd = new FormData($('#setup')); const g = (k) => fd.get(k);
   const d = { saldos: {}, presupuestos: {}, ingreso: C.parseMonto(g('ingreso')), tasa: C.parseMonto(g('tasa')), inicio: g('inicio'), obligaciones: [] };
-  for (const c of state.cuentas) d.saldos[c.id] = C.parseMonto(g('saldo_' + c.id));
+  d.cuentas = ENTIDADES.map(([nombre], i) => ({ nombre, saldo: C.parseMonto(g('saldo_ent_' + i)), on: $(`#setup [data-ent="${i}"]`).checked })).filter((c) => c.on);
+  const nombres = fd.getAll('otraNombre'), sals = fd.getAll('otraSaldo');
+  nombres.forEach((n, i) => { if (String(n).trim()) d.cuentas.push({ nombre: String(n).trim(), saldo: C.parseMonto(sals[i]) }); });
   for (const c of cats()) d.presupuestos[c.id] = C.parseMonto(g('pres_' + c.id));
   for (const o of state.obligaciones) {
     const x = { id: o.id, nombre: String(g('nombre_' + o.id) || '').trim(), activa: g('on_' + o.id) === 'on', dia: parseInt(g('dia_' + o.id), 10) };
@@ -695,6 +708,12 @@ const acciones = {
     f.elements.valor.blur();
     f.querySelector('button.btn:not(.peligro):not(.sec)')?.scrollIntoView({ block: 'nearest' });
   },
+  'otra-cuenta': () => {
+    const div = document.createElement('div');
+    div.className = 'dos otra';
+    div.innerHTML = `${campo('Nombre de la cuenta', '<input name="otraNombre" maxlength="40" placeholder="Ej.: Cooperativa">')}${campo('Saldo de hoy', inMonto('otraSaldo', 0))}`;
+    $('#setup .otras').append(div); div.querySelector('input').focus();
+  },
   cuadre: hojaCuadre,
   'ingreso-inicial': () => { const p = C.ultimoPeriodo(state); abrirHoja('Pago con que empezó la quincena', `<form data-form="ingresoInicial">
     <p class="suave">Es el pago que ya tenía en sus cuentas cuando empezó esta quincena, el ${C.fechaCorta(p.inicio)}. Se anota como ingreso del periodo sin sumarlo otra vez a los saldos. Si registró ese pago con el botón +, déjelo en cero.</p>
@@ -869,6 +888,7 @@ document.addEventListener('change', (e) => {
   }
   if (t.form?.dataset.form === 'obligacion' && t.name === 'frecuencia') { t.form.querySelector('.f-sem').hidden = t.value !== 'semanal'; t.form.querySelector('.f-dia').hidden = t.value === 'semanal'; }
   if (t.form?.dataset.form === 'obligacion' && t.name === 'alAbrir') t.form.querySelector('.f-abrir').hidden = !t.checked;
+  if (t.dataset.ent !== undefined) { $(`#setup [data-saldo="${t.dataset.ent}"]`).hidden = !t.checked; if (t.checked) $(`#setup [data-saldo="${t.dataset.ent}"] input`).focus(); }
   if (t.name === 'porDia' && t.form?.elements.monto) t.form.elements.monto.readOnly = t.checked;
   if ('recordar' in t.dataset) { const v = t.checked; commit(() => { state.config.recordarCuadre = v; }, v ? 'Le recordaré cuadrar cada semana.' : 'Listo, no le vuelvo a recordar.'); }
   if ('anim' in t.dataset) { const v = t.checked; commit(() => { state.config.animaciones = v; }, v ? 'Animaciones encendidas.' : 'Animaciones apagadas.').then((ok) => { if (ok) FX.usarAnimaciones(v); }); }

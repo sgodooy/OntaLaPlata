@@ -331,3 +331,5 @@ button, a, label.chip, .chip input, .cal-dia, summary { touch-action: manipulati
 .atajo { flex-shrink: 0; text-align: left; border: 1.5px solid var(--verde); background: var(--papel); border-radius: 12px; padding: 7px 12px; display: grid; gap: 1px; }
 .atajo b { font-size: .9rem; } .atajo span { font-size: .78rem; color: var(--gris); }
 .atajo:active { background: var(--verde); color: var(--crema); } .atajo:active span { color: inherit; }
+
+.ent-chips { margin-bottom: 6px; } .otra { margin-top: 4px; }

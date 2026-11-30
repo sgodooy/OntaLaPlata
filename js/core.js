@@ -508,7 +508,9 @@ export function quitarCategoria(s, id) {
   const actual = ultimoPeriodo(s)?.id;
   if (categoriaUsada(s, id)) {
     c.archivada = true;
-    s.presupuestos = s.presupuestos.filter((p) => !(p.categoriaId === id && p.periodo === actual && gastadoCategoria(s, id, actual) === 0));
+    // el presupuesto de esta quincena, si no tiene gastos, se guarda aparte para devolverlo si la recupera
+    const quitado = s.presupuestos.find((p) => p.categoriaId === id && p.periodo === actual && gastadoCategoria(s, id, actual) === 0);
+    if (quitado) { c.presupuestoQuitado = quitado; s.presupuestos = s.presupuestos.filter((p) => p !== quitado); }
   } else {
     s.categorias = s.categorias.filter((x) => x.id !== id);
     s.presupuestos = s.presupuestos.filter((p) => p.categoriaId !== id);
@@ -519,6 +521,9 @@ export function recuperarCategoria(s, id) {
   if (!c) return;
   if (s.categorias.some((x) => x.id !== id && !x.archivada && x.nombre.toLowerCase() === c.nombre.toLowerCase())) throw new Error('Ya existe una categoría activa con ese nombre.');
   c.archivada = false;
+  const p = c.presupuestoQuitado;
+  delete c.presupuestoQuitado;
+  if (p && s.periodos.some((x) => x.id === p.periodo) && !s.presupuestos.some((x) => x.categoriaId === id && x.periodo === p.periodo)) s.presupuestos.push(p);
 }
 
 // ---------- abrir quincena ----------
@@ -625,8 +630,25 @@ export function cuadrar(s, reales, fecha = hoy()) {
 }
 
 // ---------- configuración inicial ----------
-export function configurar(s, { saldos: sal = {}, ingreso, tasa, obligaciones = [], presupuestos = {}, inicio = fecha }, fecha = hoy()) {
+// cuentas: las que la persona eligió al empezar, como [{ nombre, saldo }]. Si no vienen, se usan las de siempre con sus saldos.
+export function configurar(s, { saldos: sal = {}, cuentas: elegidas = null, ingreso, tasa, obligaciones = [], presupuestos = {}, inicio = fecha }, fecha = hoy()) {
   if (!fechaValida(inicio) || inicio > fecha) throw new Error('La fecha del último pago no puede ser futura.');
+  if (s.config.setupDone) throw new Error('La app ya está configurada.');
+  if (elegidas) {
+    const lista = elegidas.map((c) => ({ nombre: String(c.nombre || '').trim(), saldo: c.saldo })).filter((c) => c.nombre);
+    if (!lista.length) throw new Error('Elija al menos una cuenta.');
+    const vistos = new Set();
+    for (const c of lista) {
+      const k = c.nombre.toLowerCase();
+      if (vistos.has(k)) throw new Error(`La cuenta ${c.nombre} está repetida.`);
+      vistos.add(k);
+      if (!(Number.isInteger(c.saldo) && c.saldo >= 0)) throw new Error(`El saldo de ${c.nombre} no es válido.`);
+    }
+    s.cuentas = lista.map((c) => {
+      const antes = s.cuentas.find((x) => x.nombre.toLowerCase() === c.nombre.toLowerCase());
+      return { ...(antes || { id: uid(), archivada: false }), nombre: c.nombre, saldoInicial: c.saldo, saldoFecha: fecha, confirmada: true };
+    });
+  }
   if (!(Number.isInteger(ingreso) && ingreso >= 0)) throw new Error('El ingreso quincenal no es válido.');
   if (!(tasa > 0)) throw new Error('La tasa de cambio debe ser mayor que cero.');
   for (const c of s.cuentas) {
