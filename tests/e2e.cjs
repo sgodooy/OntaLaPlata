@@ -383,6 +383,13 @@ const n = (t) => parseInt(t.replace(/[^\d-]/g, ''), 10);
   assert.equal(a6.cuentas, a5.cuentas + 70000);
   assert.match(await q.textContent('#vista'), /Quincena desde el/); // sigue abierta la misma de antes
   a5.libre += 70000;
+  // ningún campo con letra menor de 16 px: en el iPhone, tocarlo acerca la pantalla y la deja corrida
+  for (const r of ['movimientos', 'presupuestos', 'reservas', 'cuentas', 'ajustes']) {
+    await va(r);
+    const chicos = await q.$$eval('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]), select, textarea',
+      (els) => els.filter((e) => e.getClientRects().length && parseFloat(getComputedStyle(e).fontSize) < 16).map((e) => e.name || e.dataset.f || e.tagName));
+    assert.deepEqual(chicos, [], 'letra chica en ' + r);
+  }
   // nada se desborda hacia los lados en el celular
   for (const r of ['inicio', 'movimientos', 'presupuestos', 'reservas', 'analisis', 'cuentas', 'ajustes']) {
     await va(r);

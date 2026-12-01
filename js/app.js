@@ -3,7 +3,7 @@ import * as DB from './db.js';
 import { iniciarTour, tourActivo } from './tour.js';
 import * as FX from './efectos.js';
 
-const VERSION_APP = 28;
+const VERSION_APP = 29;
 const DIAS_SEM = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']; // sube con cada publicación; se muestra en Ajustes
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -247,9 +247,9 @@ function vMovimientos() {
   const op = (lista, sel) => lista.map((x) => `<option value="${esc(x.id)}" ${x.id === sel ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
   return `<div class="filtros">
     <input class="entrada todo" type="search" placeholder="Buscar por descripción" value="${esc(f.q)}" data-f="q" aria-label="Buscar">
-    <select class="entrada" data-f="periodo" aria-label="Quincena"><option value="">Todas las quincenas</option>${C.periodosConDatos(state).reverse().map((p) => `<option value="${p}" ${p === f.periodo ? 'selected' : ''}>${C.nombrePeriodo(state, p)}</option>`).join('')}</select>
-    <select class="entrada" data-f="tipo" aria-label="Tipo"><option value="">Todos los tipos</option>${op(C.TIPOS.map((t) => ({ id: t, nombre: C.NOMBRE_TIPO[t] })), f.tipo)}</select>
-    <select class="entrada todo" data-f="cuenta" aria-label="Cuenta"><option value="">Todas las cuentas</option>${op(state.cuentas, f.cuenta)}</select>
+    <select class="entrada todo" data-f="periodo" aria-label="Quincena"><option value="">Todas las quincenas</option>${C.periodosConDatos(state).reverse().map((p) => `<option value="${p}" ${p === f.periodo ? 'selected' : ''}>${C.nombrePeriodo(state, p)}</option>`).join('')}</select>
+    <select class="entrada" data-f="tipo" aria-label="Tipo"><option value="">Tipo: todos</option>${op(C.TIPOS.map((t) => ({ id: t, nombre: C.NOMBRE_TIPO[t] })), f.tipo)}</select>
+    <select class="entrada" data-f="cuenta" aria-label="Cuenta"><option value="">Cuenta: todas</option>${op(state.cuentas, f.cuenta)}</select>
     <label>Desde<input class="entrada" type="date" data-f="desde" value="${f.desde}"></label>
     <label>Hasta<input class="entrada" type="date" data-f="hasta" value="${f.hasta}"></label>
     <details class="todo filtro-cats"><summary id="resumen-cats">${resumenCats()}</summary><div class="chips">${catsFiltro().map((c) => `<label class="chip"><input type="checkbox" data-fc="${esc(c.id)}" ${f.cats.includes(c.id) ? 'checked' : ''}><span>${esc(c.nombre)}</span></label>`).join('')}</div></details>

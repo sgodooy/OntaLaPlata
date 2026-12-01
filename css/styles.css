@@ -104,7 +104,7 @@ details { margin: 10px 0; } summary { font-weight: 700; color: var(--verde); pad
 .aviso { position: fixed; left: 16px; right: 16px; bottom: calc(150px + var(--abajo)); margin: 0 auto; max-width: 480px; background: var(--tinta); color: var(--crema); padding: 12px 16px; border-radius: 14px; z-index: 30; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.3); }
 .aviso.error { background: var(--terra); color: #fff; }
 .filtros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
-.filtros .entrada { margin: 0; min-height: 42px; padding: 8px 10px; font-size: .9rem; } .filtros .todo { grid-column: 1 / -1; }
+.filtros .entrada { margin: 0; min-height: 42px; padding: 8px 10px; font-size: 1rem; } .filtros .todo { grid-column: 1 / -1; }
 .dia { font-family: var(--titulos); font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; color: var(--gris); margin: 16px 0 2px; }
 .vacio { text-align: center; color: var(--gris); padding: 26px 10px; }
 
@@ -333,3 +333,12 @@ button, a, label.chip, .chip input, .cal-dia, summary { touch-action: manipulati
 .atajo:active { background: var(--verde); color: var(--crema); } .atajo:active span { color: inherit; }
 
 .ent-chips { margin-bottom: 6px; } .otra { margin-top: 4px; }
+
+/* La página se queda quieta en el iPhone:
+   - ningún campo tiene letra de menos de 16 px, que es lo que hace que Safari acerque la pantalla al tocarlo;
+   - sin zoom por doble toque (pellizcar para acercar sigue funcionando, por accesibilidad);
+   - sin el rebote que arrastra toda la página al llegar arriba o abajo. */
+html { touch-action: manipulation; }
+html, body { overscroll-behavior: none; }
+input, select, textarea { font-size: max(16px, 1rem); }
+.filtros select.entrada { padding-left: 8px; padding-right: 2px; }
